@@ -130,7 +130,7 @@ func TestMainIsLeftAlone(t *testing.T) {
 }
 
 func TestRefusalsLeaveMain(t *testing.T) {
-	site, empty, pages := t.TempDir(), t.TempDir(), t.TempDir()
+	site, empty, pages := t.TempDir(), t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, pages, "main/index.html", "old")
 	for _, args := range [][]string{
@@ -247,20 +247,17 @@ func TestSeamErrors(t *testing.T) {
 
 	oldWrite := writeFile
 	defer func() { writeFile = oldWrite }()
-	writeFile = func(string, []byte, os.FileMode) error { return boom }
-	if err := run([]string{"0.7", site, published(t)}, io.Discard); !errors.Is(err, boom) {
-		t.Errorf("write: err = %v", err)
-	}
-
-	// The pages are written, the list is not.
-	writeFile = func(name string, b []byte, mode os.FileMode) error {
-		if filepath.Base(name) == "versions.json" {
-			return boom
+	// One kind of write fails at a time: a redirect page, then the list.
+	for _, failing := range []string{"index.html", "versions.json"} {
+		writeFile = func(name string, b []byte, mode os.FileMode) error {
+			if filepath.Base(name) == failing {
+				return boom
+			}
+			return oldWrite(name, b, mode)
 		}
-		return oldWrite(name, b, mode)
-	}
-	if err := run([]string{"0.7", site, published(t)}, io.Discard); !errors.Is(err, boom) {
-		t.Errorf("write of versions.json: err = %v", err)
+		if err := run([]string{"0.7", site, published(t)}, io.Discard); !errors.Is(err, boom) {
+			t.Errorf("write of %s: err = %v", failing, err)
+		}
 	}
 }
 
@@ -289,6 +286,9 @@ func TestListThatCannotBeReadLeavesMain(t *testing.T) {
 			write(t, pages, "versions.json", list)
 		}
 		err := run([]string{"0.7", site, pages}, io.Discard)
+		if list == "" && !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("absent list: err = %v, want not-exist", err)
+		}
 		if err == nil || !strings.Contains(err.Error(), "versions.json") {
 			t.Errorf("list %q: err = %v", list, err)
 		}
