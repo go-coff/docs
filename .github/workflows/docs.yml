@@ -167,6 +167,8 @@ jobs:
 
       # The pages were published under /docs/main/ before they followed the
       # releases: keep those addresses working. A no-op while the version is main.
+      # pagespublish lists every version directory; redirectmain also takes
+      # main out of versions.json, since main/ is only redirects.
       - name: Redirect main/ to ${{ needs.build.outputs.version }}
         run: >-
           go -C src/tools/redirectmain run .

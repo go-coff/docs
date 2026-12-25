@@ -1,7 +1,9 @@
 // Command redirectmain keeps the /docs/main/ addresses working once the pages
 // are published under a release: it replaces main/ in a gh-pages checkout with
 // one redirect page per page that was published there, or that the new build
-// has.
+// has. It then takes main out of versions.json, so that the version list does
+// not offer a version that is only redirects. pagespublish lists every version
+// directory, main/ included, so this runs after each publish.
 //
 //	redirectmain <version> <built site> <gh-pages checkout>
 //
@@ -92,6 +94,14 @@ func run(args []string, out io.Writer) error {
 	}
 	sort.Strings(names)
 
+	// Read before anything is replaced, so that a list that cannot be read
+	// leaves main/ as it was.
+	list := filepath.Join(pages, "versions.json")
+	versions, err := withoutMain(list)
+	if err != nil {
+		return err
+	}
+
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
@@ -109,8 +119,39 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 	}
-	fmt.Fprintf(out, "main/: %d redirect page(s) to %s/\n", len(names), version)
+	if err := writeFile(list, versions, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "main/: %d redirect page(s) to %s/, no longer listed in versions.json\n", len(names), version)
 	return nil
+}
+
+// withoutMain is the version list in file without its main entry. The other
+// entries keep all their fields, in their order.
+func withoutMain(file string) ([]byte, error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(b, &entries); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	kept := []json.RawMessage{}
+	for _, raw := range entries {
+		var e struct {
+			Version string `json:"version"`
+		}
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		if e.Version != "main" {
+			kept = append(kept, raw)
+		}
+	}
+	// Valid JSON values, so this cannot fail.
+	out, _ := json.MarshalIndent(kept, "", "  ")
+	return append(out, '\n'), nil
 }
 
 // htmlFiles lists the .html files under root, as slash-separated relative paths.
