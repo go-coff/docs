@@ -22,6 +22,34 @@ func write(t *testing.T, root, name, body string) {
 	}
 }
 
+// listed is versions.json as pagespublish writes it while main/ exists.
+const listed = `[
+  {
+    "version": "0.7",
+    "title": "0.7",
+    "aliases": [
+      "latest"
+    ]
+  },
+  {
+    "version": "main",
+    "title": "main",
+    "aliases": [],
+    "properties": {
+      "development": true
+    }
+  }
+]
+`
+
+// published is a gh-pages checkout that has its version list.
+func published(t *testing.T) string {
+	t.Helper()
+	pages := t.TempDir()
+	write(t, pages, "versions.json", listed)
+	return pages
+}
+
 func read(t *testing.T, root, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -34,7 +62,7 @@ func read(t *testing.T, root, name string) string {
 // First in the file: without the walk's error check, the tests below would
 // panic on an absent directory before this one could fail by its assertion.
 func TestUnreadableMain(t *testing.T) {
-	site, pages := t.TempDir(), t.TempDir()
+	site, pages := t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, pages, "main/index.html", "old")
 	locked := filepath.Join(pages, "main", "locked")
@@ -51,7 +79,7 @@ func TestUnreadableMain(t *testing.T) {
 }
 
 func TestRedirects(t *testing.T) {
-	site, pages := t.TempDir(), t.TempDir()
+	site, pages := t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, site, "components/peln/index.html", "new")
 	write(t, site, "404.html", "new")
@@ -82,7 +110,7 @@ func TestRedirects(t *testing.T) {
 }
 
 func TestNoMainYet(t *testing.T) {
-	site, pages := t.TempDir(), t.TempDir()
+	site, pages := t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	if err := run([]string{"0.7", site, pages}, io.Discard); err != nil {
 		t.Fatal(err)
@@ -102,7 +130,7 @@ func TestMainIsLeftAlone(t *testing.T) {
 }
 
 func TestRefusalsLeaveMain(t *testing.T) {
-	site, empty, pages := t.TempDir(), t.TempDir(), t.TempDir()
+	site, empty, pages := t.TempDir(), t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, pages, "main/index.html", "old")
 	for _, args := range [][]string{
@@ -181,10 +209,11 @@ func lock(t *testing.T, dir string, mode os.FileMode) {
 }
 
 func TestMainCannotBeRemoved(t *testing.T) {
-	site, pages := t.TempDir(), t.TempDir()
+	site, pages := t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, pages, "main/index.html", "old")
 	lock(t, pages, 0o555)
+	// versions.json itself stays readable and writable.
 	if err := run([]string{"0.7", site, pages}, io.Discard); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("err = %v, want permission", err)
 	}
@@ -192,7 +221,7 @@ func TestMainCannotBeRemoved(t *testing.T) {
 
 func TestDirectoryCannotBeMade(t *testing.T) {
 	// A page that was a directory and is now a file: main/a.html/b.html.
-	site, pages := t.TempDir(), t.TempDir()
+	site, pages := t.TempDir(), published(t)
 	write(t, site, "index.html", "new")
 	write(t, site, "a.html", "new")
 	write(t, pages, "main/a.html/b.html", "old")
@@ -218,8 +247,53 @@ func TestSeamErrors(t *testing.T) {
 
 	oldWrite := writeFile
 	defer func() { writeFile = oldWrite }()
-	writeFile = func(string, []byte, os.FileMode) error { return boom }
-	if err := run([]string{"0.7", site, t.TempDir()}, io.Discard); !errors.Is(err, boom) {
-		t.Errorf("write: err = %v", err)
+	// One kind of write fails at a time: a redirect page, then the list.
+	for _, failing := range []string{"index.html", "versions.json"} {
+		writeFile = func(name string, b []byte, mode os.FileMode) error {
+			if filepath.Base(name) == failing {
+				return boom
+			}
+			return oldWrite(name, b, mode)
+		}
+		if err := run([]string{"0.7", site, published(t)}, io.Discard); !errors.Is(err, boom) {
+			t.Errorf("write of %s: err = %v", failing, err)
+		}
+	}
+}
+
+func TestMainIsNoLongerListed(t *testing.T) {
+	site, pages := t.TempDir(), published(t)
+	write(t, site, "index.html", "new")
+	// Twice: a later deploy may find the list already without main.
+	for range 2 {
+		if err := run([]string{"0.7", site, pages}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		want := "[\n  {\n    \"version\": \"0.7\",\n    \"title\": \"0.7\",\n    \"aliases\": [\n      \"latest\"\n    ]\n  }\n]\n"
+		if got := read(t, pages, "versions.json"); got != want {
+			t.Errorf("versions.json = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestListThatCannotBeReadLeavesMain(t *testing.T) {
+	site := t.TempDir()
+	write(t, site, "index.html", "new")
+	for _, list := range []string{"", "not json", "{}", "[1]"} {
+		pages := t.TempDir()
+		write(t, pages, "main/index.html", "old")
+		if list != "" {
+			write(t, pages, "versions.json", list)
+		}
+		err := run([]string{"0.7", site, pages}, io.Discard)
+		if list == "" && !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("absent list: err = %v, want not-exist", err)
+		}
+		if err == nil || !strings.Contains(err.Error(), "versions.json") {
+			t.Errorf("list %q: err = %v", list, err)
+		}
+		if got := read(t, pages, "main/index.html"); got != "old" {
+			t.Errorf("list %q: main/index.html = %q", list, got)
+		}
 	}
 }
