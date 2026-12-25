@@ -41,7 +41,7 @@ jobs:
           # The whole history: each page's date comes from git.
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: tools/redirectmain/go.mod
           cache-dependency-path: tools/redirectmain/go.sum
@@ -145,7 +145,7 @@ jobs:
         with:
           path: src
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: src/tools/redirectmain/go.mod
           cache-dependency-path: src/tools/redirectmain/go.sum
