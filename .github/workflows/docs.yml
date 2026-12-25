@@ -3,8 +3,9 @@ name: docs
 # Every documentation version is a separate Hugo build, published under
 # https://go-coff.github.io/docs/<version>/ on the gh-pages branch, where <version> is
 # the minor version of the code the pages describe (params.docs.version in
-# hugo.yaml: v0.3.1 -> 0.3), or "main" while no release is tagged. Each push to
-# main replaces that version's path and leaves the others alone. Pull requests
+# hugo.yaml, the pectl release: v0.3.1 -> 0.3), or "main" while no release is
+# tagged. Each push to main replaces that version's path and leaves the others
+# alone, except main/, which redirects to the version published. Pull requests
 # build and check, and publish nothing.
 #
 # ⛔ This replaced MkDocs Material plus mike: a Python toolchain, a
@@ -39,6 +40,14 @@ jobs:
           submodules: recursive
           # The whole history: each page's date comes from git.
           fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tools/redirectmain/go.mod
+          cache-dependency-path: tools/redirectmain/go.sum
+
+      - name: Test the redirect tool
+        run: go -C tools/redirectmain test -count=1 ./...
 
       - name: Install Hugo ${{ env.HUGO_VERSION }}
         run: |
@@ -131,9 +140,15 @@ jobs:
           name: site
           path: site
 
+      # tools/redirectmain lives on main; gh-pages is switched to another tree.
+      - uses: actions/checkout@v7
+        with:
+          path: src
+
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.27.3'
+          go-version-file: src/tools/redirectmain/go.mod
+          cache-dependency-path: src/tools/redirectmain/go.sum
 
       # ⛔ THE VERSION GOES AT THE BRANCH ROOT. This step used to write
       # docs/<version>/ — but a project repository named "docs" is ALREADY
@@ -149,6 +164,14 @@ jobs:
         run: >-
           go run github.com/go-fleettools/fleettools/cmd/pagespublish@v0.26.0
           "${{ needs.build.outputs.version }}" site gh-pages
+
+      # The pages were published under /docs/main/ before they followed the
+      # releases: keep those addresses working. A no-op while the version is main.
+      - name: Redirect main/ to ${{ needs.build.outputs.version }}
+        run: >-
+          go -C src/tools/redirectmain run .
+          "${{ needs.build.outputs.version }}"
+          "${{ github.workspace }}/site" "${{ github.workspace }}/gh-pages"
 
       - name: Push gh-pages
         id: push

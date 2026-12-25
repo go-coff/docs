@@ -3,14 +3,14 @@
 #
 # Each documentation version is a separate build under
 # https://go-coff.github.io/docs/<version>/, where <version> is the minor version of the
-# code the pages describe, or "main" while no release is tagged. The CI sets it
-# through --baseURL, from params.docs.version below; this default is the same
-# build.
+# code the pages describe. The CI sets it through --baseURL, from
+# params.docs.version below; this default is the same build. /docs/latest/
+# follows the newest version, and /docs/main/ redirects to it.
 #
 # ⛔ What this replaced was MkDocs Material plus mike, which needed a Python
 # toolchain, a requirements.txt and a pip install in CI to render a static site
 # for a pure-Go organisation.
-baseURL: "https://go-coff.github.io/docs/main/"
+baseURL: "https://go-coff.github.io/docs/0.7/"
 title: "go-coff"
 # ⛔ No languageCode: deprecated in Hugo 0.158 in favour of locale, and the
 # languages block below already says which language this is. The second
@@ -68,7 +68,10 @@ cascade:
 
 params:
   docs:
-    version: "main"
+    # The pectl release these pages describe: pectl is the top of the org and
+    # pins the peln and efipack releases it is built on. Bump it with each
+    # pectl release; its minor version is the path the pages are published at.
+    version: "v0.7.0"
   description: "Pure-Go PE/COFF tooling for UEFI — link relocatable objects (or a PIE) into PE32+/EFI, assemble UKIs, emit bare-metal images, and compress EFI binaries. No binutils, no LLD, no cgo."
   navbar:
     displayTitle: true

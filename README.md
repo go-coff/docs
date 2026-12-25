@@ -20,10 +20,15 @@ hugo server                               # http://localhost:1313
 
 Each documented version is its own build under `/docs/<version>/`, and
 `/docs/latest/` follows the newest — which is what `mike` did before. The version
-comes from `params.docs.version` in `hugo.yaml`: set it to the release the pages
-describe (`v0.16.0` → `/docs/0.16/`), or leave it at `main` while no release is
-tagged. The `docs` workflow reads it, builds with that `--baseURL`, and replaces
-**only** that version's path.
+comes from `params.docs.version` in `hugo.yaml`: the
+[pectl](https://github.com/go-coff/pectl) release the pages describe
+(`v0.7.0` → `/docs/0.7/`). pectl is the top of the org and pins the peln and
+efipack releases it is built on. The `docs` workflow reads the value, builds with
+that `--baseURL`, and replaces that version's path, leaving the other releases
+alone.
+
+The pages were first published under `/docs/main/`. `tools/redirectmain` replaces
+that path with redirects to the current version, so old links keep working.
 
 ⛔ The build runs with `--panicOnWarning`, so a link to a page that is not there
 fails the lane instead of 404ing for a reader.
