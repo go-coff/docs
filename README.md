@@ -29,7 +29,7 @@ alone.
 
 The pages were first published under `/docs/main/`. `tools/redirectmain` replaces
 that path with redirects to the current version, so old links keep working, and
-`main` is not listed in `versions.json`, so the version selector does not offer it.
+`main` is not listed in `versions.json`.
 
 ⛔ The build runs with `--panicOnWarning`, so a link to a page that is not there
 fails the lane instead of 404ing for a reader.
