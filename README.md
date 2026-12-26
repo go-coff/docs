@@ -31,10 +31,10 @@ The pages were first published under `/docs/main/`. `tools/redirectmain` replace
 that path with redirects to the current version, so old links keep working, and
 `main` is not listed in `versions.json`, so the version selector does not offer it.
 
+⛔ The build runs with `--panicOnWarning`, so a link to a page that is not there
+fails the lane instead of 404ing for a reader.
+
 ## Page width
 
 Pages use the full width of the window: `hugo.yaml` does not set
 `params.page.width`, so the theme applies no limit.
-
-⛔ The build runs with `--panicOnWarning`, so a link to a page that is not there
-fails the lane instead of 404ing for a reader.
